@@ -13,6 +13,8 @@ import ru.university.velichaeva.service.MeetingService;
 
 import org.postgresql.ds.PGSimpleDataSource;
 import javax.sql.DataSource;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -21,6 +23,9 @@ import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) {
+        System.setOut(new PrintStream(System.out, true,StandardCharsets.UTF_8));
+        System.setErr(new PrintStream(System.err, true, StandardCharsets.UTF_8));
+
         DataSource dataSource = connectDB();
 
         initDB(dataSource);
@@ -74,7 +79,6 @@ public class Main {
                     )
                     """;
             statement.executeUpdate(sqlBirthdays);
-
 
             var sqlMeetings = """
                     CREATE TABLE IF NOT EXISTS meetings (

@@ -161,6 +161,10 @@ public class EventController {
 
     private void showBirthdayById() {
         UUID id = getUUID();
+        if (id == null) {
+            System.out.println("Отмена операции");
+            return;
+        }
         Optional<Birthday> birthday = birthdayService.getById(id);
         if (birthday.isPresent()) {
             presenter.showBirthday(birthday.get());
@@ -188,6 +192,10 @@ public class EventController {
 
     private void updateBirthday() {
         UUID id = getUUID();
+        if (id == null) {
+            System.out.println("Отмена операции");
+            return;
+        }
         Optional<Birthday> existing = birthdayService.getById(id);
 
         if (existing.isPresent()) {
@@ -221,6 +229,11 @@ public class EventController {
 
     private void deleteBirthday() {
         UUID id = getUUID();
+        if (id == null) {
+            System.out.println("Отмена операции");
+            return;
+        }
+
         if (birthdayService.deleteById(id)) {
             System.out.println("День рождения удален");
         }
@@ -239,6 +252,11 @@ public class EventController {
 
     private void showMeetingById() {
         UUID id = getUUID();
+        if (id == null) {
+            System.out.println("Отмена операции");
+            return;
+        }
+
         Optional<Meeting> meeting = meetingService.getById(id);
         if (meeting.isPresent()) {
             presenter.showMeeting(meeting.get());
@@ -263,6 +281,11 @@ public class EventController {
 
     private void updateMeeting() {
         UUID id = getUUID();
+        if (id == null) {
+            System.out.println("Отмена операции");
+            return;
+        }
+
         Optional<Meeting> existing = meetingService.getById(id);
 
         if (existing.isPresent()) {
@@ -292,6 +315,11 @@ public class EventController {
 
     private void deleteMeeting() {
         UUID id = getUUID();
+        if (id == null) {
+            System.out.println("Отмена операции");
+            return;
+        }
+
         if (meetingService.deleteById(id)) {
             System.out.println("Встреча удалена");
         }
@@ -299,8 +327,13 @@ public class EventController {
 
     private UUID getUUID() {
         while (true) {
-            System.out.print("Введите ID: ");
+            System.out.print("Введите ID (или 0 для отмены): ");
             String id = scanner.nextLine();
+
+            if (id.equals("0")) {
+                return null;
+            }
+
             try {
                 return UUID.fromString(id);
             } catch (Exception e) {
