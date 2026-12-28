@@ -1,86 +1,31 @@
 package ru.university.velichaeva.repository;
 
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Repository;
 import ru.university.velichaeva.model.Meeting;
 
-import javax.sql.DataSource;
-import java.sql.*;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+@Repository
 public class MeetingDatabaseRepository implements MeetingRepository {
 
-    private final DataSource dataSource;
+    private final NamedParameterJdbcTemplate jdbcTemplate;
 
-    public MeetingDatabaseRepository(DataSource dataSource) {
-        this.dataSource = dataSource;
+    public MeetingDatabaseRepository(NamedParameterJdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
     }
 
-    @Override
-    public Meeting create(Meeting meeting) {
-        var sql = """
-                INSERT INTO meetings(id, interlocutor, meeting_date, start_time, description)
-                VALUES (?::UUID, ?, ?, ?, ?)
-                """;
-
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setString(1, meeting.getId().toString());
-            statement.setString(2, meeting.getInterlocutor());
-            statement.setDate(3, Date.valueOf(meeting.getDate()));
-            statement.setTime(4, Time.valueOf(meeting.getStartTime()));
-            statement.setString(5, meeting.getDescription());
-
-            statement.executeUpdate();
-            return meeting;
-        } catch (SQLException e) {
-            throw new RuntimeException("Ошибка при создании встречи: " + e.getMessage(), e);
-        }
-    }
-
-    @Override
-    public Meeting update(Meeting meeting) {
-        var sql = """
-                UPDATE meetings
-                SET interlocutor = ?, meeting_date = ?, start_time = ?, description = ?
-                WHERE id = ?::UUID
-                """;
-
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setString(1, meeting.getInterlocutor());
-            statement.setDate(2, Date.valueOf(meeting.getDate()));
-            statement.setTime(3, Time.valueOf(meeting.getStartTime()));
-            statement.setString(4, meeting.getDescription());
-            statement.setString(5, meeting.getId().toString());
-
-            statement.executeUpdate();
-            return meeting;
-        } catch (SQLException e) {
-            throw new RuntimeException("Ошибка при обновлении встречи: " + e.getMessage(), e);
-        }
-    }
-
-    @Override
-    public boolean delete(UUID id) {
-        var sql = """
-                DELETE FROM meetings
-                WHERE id = ?::UUID
-                """;
-
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setString(1, id.toString());
-            int deletedRows = statement.executeUpdate();
-            return deletedRows > 0;
-        } catch (SQLException e) {
-            throw new RuntimeException("Ошибка при удалении встречи: " + e.getMessage(), e);
-        }
-    }
+    private final RowMapper<Meeting> rowMapper = (rs, rowNum) -> new Meeting(
+            rs.getObject("id", UUID.class),
+            rs.getDate("meeting_date").toLocalDate(),
+            rs.getString("interlocutor"),
+            rs.getTime("start_time").toLocalTime(),
+            rs.getString("description")
+    );
 
     @Override
     public List<Meeting> list() {
@@ -89,21 +34,56 @@ public class MeetingDatabaseRepository implements MeetingRepository {
                 FROM meetings
                 """;
 
-        try (Connection connection = dataSource.getConnection();
-             Statement statement = connection.createStatement()) {
+        return jdbcTemplate.query(sql, rowMapper);
+    }
 
-            ResultSet rs = statement.executeQuery(sql);
-            List<Meeting> meetings = new ArrayList<>();
+    @Override
+    public Meeting create(Meeting meeting) {
+        var sql = """
+                INSERT INTO meetings (id, interlocutor, meeting_date, start_time, description)
+                VALUES (:id::UUID, :interlocutor, :meeting_date, :start_time, :description)
+                """;
 
-            while (rs.next()) {
-                var meeting = mapRowToMeeting(rs);
-                meetings.add(meeting);
-            }
+        var params = Map.of(
+                "id", meeting.getId(),
+                "interlocutor", meeting.getInterlocutor(),
+                "meeting_date", meeting.getDate(),
+                "start_time", meeting.getStartTime(),
+                "description", meeting.getDescription()
+        );
+        jdbcTemplate.update(sql, params);
+        return meeting;
+    }
 
-            return meetings;
-        } catch (SQLException e) {
-            throw new RuntimeException("Ошибка при получении всех встреч: " + e.getMessage(), e);
-        }
+    @Override
+    public Meeting update(Meeting meeting) {
+        var sql = """
+                UPDATE meetings
+                SET interlocutor = :interlocutor, meeting_date = :meeting_date,
+                    start_time = :start_time, description = :description
+                WHERE id = :id::UUID
+                """;
+
+        var params = Map.of(
+                "id", meeting.getId(),
+                "interlocutor", meeting.getInterlocutor(),
+                "meeting_date", meeting.getDate(),
+                "start_time", meeting.getStartTime(),
+                "description", meeting.getDescription()
+        );
+        jdbcTemplate.update(sql, params);
+        return meeting;
+    }
+
+    @Override
+    public boolean delete(UUID id) {
+        var sql = """
+                DELETE FROM meetings
+                WHERE id = :id::UUID
+                """;
+
+        var rows = jdbcTemplate.update(sql, Map.of("id", id));
+        return rows > 0;
     }
 
     @Override
@@ -111,31 +91,10 @@ public class MeetingDatabaseRepository implements MeetingRepository {
         var sql = """
                 SELECT id, interlocutor, meeting_date, start_time, description
                 FROM meetings
-                WHERE id = ?::UUID
+                WHERE id = :id::UUID
                 """;
 
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setString(1, id.toString());
-            ResultSet rs = statement.executeQuery();
-
-            if (rs.next()) {
-                return Optional.of(mapRowToMeeting(rs));
-            }
-            return Optional.empty();
-        } catch (SQLException e) {
-            throw new RuntimeException("Ошибка при поиске встречи: " + e.getMessage(), e);
-        }
-    }
-
-    private Meeting mapRowToMeeting(ResultSet rs) throws SQLException {
-        return new Meeting(
-                rs.getObject("id", UUID.class),
-                rs.getDate("meeting_date").toLocalDate(),
-                rs.getString("interlocutor"),
-                rs.getTime("start_time").toLocalTime(),
-                rs.getString("description")
-        );
+        return jdbcTemplate.query(sql, Map.of("id", id), rowMapper)
+                .stream().findAny();
     }
 }

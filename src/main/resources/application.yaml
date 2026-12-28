@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: event
+
+  datasource:
+    url: jdbc:postgresql://localhost:5433/event
+    username: event
+    password: event

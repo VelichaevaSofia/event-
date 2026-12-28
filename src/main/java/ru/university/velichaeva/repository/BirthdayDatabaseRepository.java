@@ -1,88 +1,32 @@
 package ru.university.velichaeva.repository;
 
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Repository;
 import ru.university.velichaeva.model.Birthday;
 
-import javax.sql.DataSource;
-import java.sql.*;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+@Repository
 public class BirthdayDatabaseRepository implements BirthdayRepository {
 
-    private final DataSource dataSource;
+    private final NamedParameterJdbcTemplate jdbcTemplate;
 
-    public BirthdayDatabaseRepository(DataSource dataSource) {
-        this.dataSource = dataSource;
+    public BirthdayDatabaseRepository(NamedParameterJdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
     }
 
-    @Override
-    public Birthday create(Birthday birthday) {
-        var sql = """
-                INSERT INTO birthdays(id, name, birth_date, hour_birth, gift, description)
-                VALUES (?::UUID, ?, ?, ?, ?, ?)
-                """;
-
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setString(1, birthday.getId().toString());
-            statement.setString(2, birthday.getName());
-            statement.setDate(3, Date.valueOf(birthday.getDate()));
-            statement.setTime(4, Time.valueOf(birthday.getHourBirth()));
-            statement.setString(5, birthday.getGift());
-            statement.setString(6, birthday.getDescription());
-
-            statement.executeUpdate();
-            return birthday;
-        } catch (SQLException e) {
-            throw new RuntimeException("Ошибка при создании дня рождения: " + e.getMessage(), e);
-        }
-    }
-
-    @Override
-    public Birthday update(Birthday birthday) {
-        var sql = """
-                UPDATE birthdays
-                SET name = ?, birth_date = ?, hour_birth = ?, gift = ?, description = ?
-                WHERE id = ?::UUID
-                """;
-
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setString(1, birthday.getName());
-            statement.setDate(2, Date.valueOf(birthday.getDate()));
-            statement.setTime(3, Time.valueOf(birthday.getHourBirth()));
-            statement.setString(4, birthday.getGift());
-            statement.setString(5, birthday.getDescription());
-            statement.setString(6, birthday.getId().toString());
-
-            statement.executeUpdate();
-            return birthday;
-        } catch (SQLException e) {
-            throw new RuntimeException("Ошибка при обновлении дня рождения: " + e.getMessage(), e);
-        }
-    }
-
-    @Override
-    public boolean delete(UUID id) {
-        var sql = """
-                DELETE FROM birthdays
-                WHERE id = ?::UUID
-                """;
-
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setString(1, id.toString());
-            int deletedRows = statement.executeUpdate();
-            return deletedRows > 0;
-        } catch (SQLException e) {
-            throw new RuntimeException("Ошибка при удалении дня рождения: " + e.getMessage(), e);
-        }
-    }
+    private final RowMapper<Birthday> rowMapper = (rs, rowNum) -> new Birthday(
+            rs.getObject("id", UUID.class),
+            rs.getDate("birth_date").toLocalDate(),
+            rs.getString("name"),
+            rs.getTime("hour_birth").toLocalTime(),
+            rs.getString("gift"),
+            rs.getString("description")
+    );
 
     @Override
     public List<Birthday> list() {
@@ -91,21 +35,58 @@ public class BirthdayDatabaseRepository implements BirthdayRepository {
                 FROM birthdays
                 """;
 
-        try (Connection connection = dataSource.getConnection();
-             Statement statement = connection.createStatement()) {
+        return jdbcTemplate.query(sql, rowMapper);
+    }
 
-            ResultSet rs = statement.executeQuery(sql);
-            List<Birthday> birthdays = new ArrayList<>();
+    @Override
+    public Birthday create(Birthday birthday) {
+        var sql = """
+                INSERT INTO birthdays (id, name, birth_date, hour_birth, gift, description)
+                VALUES (:id::UUID, :name, :birth_date, :hour_birth, :gift, :description)
+                """;
 
-            while (rs.next()) {
-                var birthday = mapRowToBirthday(rs);
-                birthdays.add(birthday);
-            }
+        var params = Map.of(
+                "id", birthday.getId(),
+                "name", birthday.getName(),
+                "birth_date", birthday.getDate(),
+                "hour_birth", birthday.getHourBirth(),
+                "gift", birthday.getGift(),
+                "description", birthday.getDescription()
+        );
+        jdbcTemplate.update(sql, params);
+        return birthday;
+    }
 
-            return birthdays;
-        } catch (SQLException e) {
-            throw new RuntimeException("Ошибка при получении всех дней рождений: " + e.getMessage(), e);
-        }
+    @Override
+    public Birthday update(Birthday birthday) {
+        var sql = """
+                UPDATE birthdays
+                SET name = :name, birth_date = :birth_date, hour_birth = :hour_birth,
+                    gift = :gift, description = :description
+                WHERE id = :id::UUID
+                """;
+
+        var params = Map.of(
+                "id", birthday.getId(),
+                "name", birthday.getName(),
+                "birth_date", birthday.getDate(),
+                "hour_birth", birthday.getHourBirth(),
+                "gift", birthday.getGift(),
+                "description", birthday.getDescription()
+        );
+        jdbcTemplate.update(sql, params);
+        return birthday;
+    }
+
+    @Override
+    public boolean delete(UUID id) {
+        var sql = """
+                DELETE FROM birthdays
+                WHERE id = :id::UUID
+                """;
+
+        var rows = jdbcTemplate.update(sql, Map.of("id", id));
+        return rows > 0;
     }
 
     @Override
@@ -113,32 +94,10 @@ public class BirthdayDatabaseRepository implements BirthdayRepository {
         var sql = """
                 SELECT id, name, birth_date, hour_birth, gift, description
                 FROM birthdays
-                WHERE id = ?::UUID
+                WHERE id = :id::UUID
                 """;
 
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setString(1, id.toString());
-            ResultSet rs = statement.executeQuery();
-
-            if (rs.next()) {
-                return Optional.of(mapRowToBirthday(rs));
-            }
-            return Optional.empty();
-        } catch (SQLException e) {
-            throw new RuntimeException("Ошибка при поиске дня рождения: " + e.getMessage(), e);
-        }
-    }
-
-    private Birthday mapRowToBirthday(ResultSet rs) throws SQLException {
-        return new Birthday(
-                rs.getObject("id", UUID.class),
-                rs.getDate("birth_date").toLocalDate(),
-                rs.getString("name"),
-                rs.getTime("hour_birth").toLocalTime(),
-                rs.getString("gift"),
-                rs.getString("description")
-        );
+        return jdbcTemplate.query(sql, Map.of("id", id), rowMapper)
+                .stream().findAny();
     }
 }

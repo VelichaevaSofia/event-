@@ -1,16 +1,18 @@
 package ru.university.velichaeva.service;
 
+import org.springframework.stereotype.Service;
+import ru.university.velichaeva.api.CreateBirthdayRequest;
+import ru.university.velichaeva.api.UpdateBirthdayRequest;
 import ru.university.velichaeva.exception.EventNotFoundException;
 import ru.university.velichaeva.exception.NameEmptyException;
 import ru.university.velichaeva.model.Birthday;
 import ru.university.velichaeva.repository.BirthdayRepository;
 
-import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+@Service
 public class BirthdayService {
 
     private final BirthdayRepository repo;
@@ -19,41 +21,55 @@ public class BirthdayService {
         this.repo = repo;
     }
 
-    public Birthday create(String name, LocalDate date, LocalTime hourBirth, String gift, String description) {
-        if (name.isBlank()) {
+    public Birthday create(CreateBirthdayRequest request) {
+        if (request.getName().isBlank()) {
             throw new NameEmptyException();
         }
 
         var id = UUID.randomUUID();
-        var birthday = new Birthday(id, date, name, hourBirth, gift, description);
+        var birthday = new Birthday(
+                id,
+                request.getDate(),
+                request.getName(),
+                request.getHourBirth(),
+                request.getGift(),
+                request.getDescription()
+        );
 
-        repo.create(birthday);
-
-        return birthday;
+        return repo.create(birthday);
     }
 
-    public Birthday update(Birthday newBirthday) {
-        if (newBirthday.getName().isBlank()) {
+    public Birthday update(UUID id, UpdateBirthdayRequest request) {
+        if (request.getName().isBlank()) {
             throw new NameEmptyException();
         }
 
-        repo.update(newBirthday);
-
-        return newBirthday;
+        return repo.getById(id)
+                .map(birthday -> {
+                    var updated = new Birthday(
+                            id,
+                            request.getDate(),
+                            request.getName(),
+                            request.getHourBirth(),
+                            request.getGift(),
+                            request.getDescription()
+                    );
+                    return repo.update(updated);
+                })
+                .orElseThrow(() -> new EventNotFoundException(id));
     }
 
-    public List<Birthday> getAll() {
-        return repo.list();
+    public void deleteById(UUID id) {
+        repo.getById(id)
+                .map(birthday -> repo.delete(id))
+                .orElseThrow(() -> new EventNotFoundException(id));
     }
 
     public Optional<Birthday> getById(UUID id) {
         return repo.getById(id);
     }
 
-    public boolean deleteById(UUID id) {
-        if (!repo.delete(id)) {
-            throw new EventNotFoundException(id);
-        }
-        return true;
+    public List<Birthday> getAll() {
+        return repo.list();
     }
 }

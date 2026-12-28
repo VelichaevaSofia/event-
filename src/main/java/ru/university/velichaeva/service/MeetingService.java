@@ -1,16 +1,18 @@
 package ru.university.velichaeva.service;
 
+import org.springframework.stereotype.Service;
+import ru.university.velichaeva.api.CreateMeetingRequest;
+import ru.university.velichaeva.api.UpdateMeetingRequest;
 import ru.university.velichaeva.exception.EventNotFoundException;
 import ru.university.velichaeva.exception.InterlocutorEmptyException;
 import ru.university.velichaeva.model.Meeting;
 import ru.university.velichaeva.repository.MeetingRepository;
 
-import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+@Service
 public class MeetingService {
 
     private final MeetingRepository repo;
@@ -19,41 +21,53 @@ public class MeetingService {
         this.repo = repo;
     }
 
-    public Meeting create(String interlocutor, LocalDate date, LocalTime startTime, String description) {
-        if (interlocutor.isBlank()) {
+    public Meeting create(CreateMeetingRequest request) {
+        if (request.getInterlocutor().isBlank()) {
             throw new InterlocutorEmptyException();
         }
 
         var id = UUID.randomUUID();
-        var meeting = new Meeting(id, date, interlocutor, startTime, description);
+        var meeting = new Meeting(
+                id,
+                request.getDate(),
+                request.getInterlocutor(),
+                request.getStartTime(),
+                request.getDescription()
+        );
 
-        repo.create(meeting);
-
-        return meeting;
+        return repo.create(meeting);
     }
 
-    public Meeting update(Meeting newMeeting) {
-        if (newMeeting.getInterlocutor().isBlank()) {
+    public Meeting update(UUID id, UpdateMeetingRequest request) {
+        if (request.getInterlocutor().isBlank()) {
             throw new InterlocutorEmptyException();
         }
 
-        repo.update(newMeeting);
-
-        return newMeeting;
+        return repo.getById(id)
+                .map(meeting -> {
+                    var updated = new Meeting(
+                            id,
+                            request.getDate(),
+                            request.getInterlocutor(),
+                            request.getStartTime(),
+                            request.getDescription()
+                    );
+                    return repo.update(updated);
+                })
+                .orElseThrow(() -> new EventNotFoundException(id));
     }
 
-    public List<Meeting> getAll() {
-        return repo.list();
+    public void deleteById(UUID id) {
+        repo.getById(id)
+                .map(meeting -> repo.delete(id))
+                .orElseThrow(() -> new EventNotFoundException(id));
     }
 
     public Optional<Meeting> getById(UUID id) {
         return repo.getById(id);
     }
 
-    public boolean deleteById(UUID id) {
-        if (!repo.delete(id)) {
-            throw new EventNotFoundException(id);
-        }
-        return true;
+    public List<Meeting> getAll() {
+        return repo.list();
     }
 }
